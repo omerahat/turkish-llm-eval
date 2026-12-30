@@ -50,6 +50,11 @@ python repetition.py answers.jsonl
 - **No log-probabilities.** For multiple choice the model writes an answer and the letter is extracted with a regex. An answer without a letter counts as wrong. Scores are not directly comparable with log-likelihood based evaluation (for example the lm-eval defaults) or with scores on model cards.
 - Option order is not shuffled.
 - The IFEval checks are an own re-implementation, not the official code.
+- IFEval reports the strict prompt-level score only, not the loose or instruction-level scores.
+- All test sets used by `bench.py` are translations from English, so this is not a measure of general Turkish ability.
+- The four-test average (`ORT4`) is a plain mean and is not corrected for chance (two options in PIQA, open answers in GSM8K).
+- Multiple-choice answers are cut at 48 tokens. Models that explain before answering, such as base or reasoning models, can lose points. The cut-off counter only covers GSM8K and IFEval.
+- If more than 10% of the answers contain `</think>`, `bench.py` treats every answer without it as empty. `ifeval_breakdown.py` and `repetition.py` read the raw answers and do not remove the thinking part.
 
 ## License
 
