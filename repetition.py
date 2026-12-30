@@ -1,4 +1,4 @@
-"""Tekrar döngüsü oranı: tekrar.py <jsonl>... (uzun metinde 8 kelimelik öbeklerin %20'sinden fazlası tekrar)"""
+"""Share of looping answers: repetition.py <answers.jsonl>... (long text where over 20% of the 8-word sequences are repeats)"""
 import json,sys,re
 def loop(a):
     w=re.findall(r"\w+",a.lower()); g=[tuple(w[i:i+8]) for i in range(len(w)-7)]
@@ -9,7 +9,7 @@ if __name__=="__main__":
         r={}
         for l in open(f):
             d=json.loads(l)
-            if d.get("messages"): t=d.get("tur","egitim"); a=d["messages"][-1]["content"]
+            if d.get("messages"): t=d.get("type","train"); a=d["messages"][-1]["content"]
             else: t=d["id"].split("-")[0]; a=d["a"]
             r.setdefault(t,[]).append(loop(a))
         print(f,{t:f"{sum(v)}/{len(v)}" for t,v in r.items()})

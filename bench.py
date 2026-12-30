@@ -1,4 +1,4 @@
-"""Beş testin istemlerini kurar ve cevapları puanlar (0-shot, sohbet modu). bench.py make <cikti> | score <cevap.jsonl>...  Kendi puanlayıcımız: kart skorlarıyla birebir karşılaştırılmaz."""
+"""Build the prompts of five tests and score the answers (0-shot, chat mode). bench.py make <prompts.jsonl> | score <answers.jsonl>...  Own scorer: not directly comparable with model card scores. Prompts and answer patterns are Turkish on purpose."""
 import ast,json,math,re,sys
 def P(s):
     if not isinstance(s,str): return s
@@ -10,7 +10,7 @@ W=lambda s:re.findall(r"\w+(?:['’]\w+)?",s)
 def items():
     import pyarrow.parquet as pq
     L="ABCDEFGH"; o=[]
-    def mc(t,i,bas,q,ch,g): o.append(dict(id=f"{t}-{i}",test=t,gold=L[g],n=len(ch),max_tokens=48,prompt=f"{bas}\n\n{q}\n\n"+"\n".join(f"{L[j]}) {c}" for j,c in enumerate(ch))+"\n\nYalnız doğru seçeneğin harfini yaz."))
+    def mc(t,i,intro,q,ch,g): o.append(dict(id=f"{t}-{i}",test=t,gold=L[g],n=len(ch),max_tokens=48,prompt=f"{intro}\n\n{q}\n\n"+"\n".join(f"{L[j]}) {c}" for j,c in enumerate(ch))+"\n\nYalnız doğru seçeneğin harfini yaz."))
     for i,d in enumerate(json.load(open("tests/ARC-Challenge-TR/ARC-Challenge-TR.json"))):
         c=P(d["choices translated"]); mc("arc",i,"Aşağıdaki soruyu cevapla.",d["question translated"],c["text"],[str(x) for x in c["label"]].index(str(d["answerKey"])))
     for i,d in enumerate(json.load(open("tests/Hellaswag-TR/HellaSwag-TR.json"))):
@@ -69,19 +69,19 @@ def grade(q,a):
     if q["test"]=="ifeval": return bool(a.strip()) and all(ok(i,k,a,q["prompt"]) for i,k in zip(q["ins"],q["kw"]))
     if q["test"]=="gsm8k": x=num(a); return x is not None and abs(x-float(q["gold"]))<1e-4
     return letter(a,q["n"])==q["gold"]
-def oku(f):
-    """Cevap dosyasını okur. Her cevaba düşünerek başlayan modelde düşünme kısmı atılır; düşünmesi bitmeden kesilen cevap boş sayılır."""
+def read_answers(f):
+    """Read an answer file. For a model that thinks before every answer the thinking part is dropped; an answer cut before thinking ends counts as empty."""
     A={d["id"]:d for d in map(json.loads,open(f))}
     if sum("</think>" in d["a"] for d in A.values())>.1*len(A):
         for d in A.values(): d["a"]=d["a"].split("</think>",1)[1].strip() if "</think>" in d["a"] else ""
     return A
-def okunamayan(q,a): return letter(a,q["n"]) is None if "n" in q else num(a) is None if q["test"]=="gsm8k" else not a.strip()
+def unreadable(q,a): return letter(a,q["n"]) is None if "n" in q else num(a) is None if q["test"]=="gsm8k" else not a.strip()
 def score(f,Q):
-    A=oku(f); r={}; extra={"kesilen":0,"okunamayan":0}
+    A=read_answers(f); r={}; extra={"truncated":0,"unreadable":0}
     for q in Q:
         if q["id"] not in A: continue
-        d=A[q["id"]]; r.setdefault(q["test"],[]).append(grade(q,d["a"])); extra["kesilen"]+=d.get("fin")=="length" and q["test"] in("gsm8k","ifeval")
-        extra["okunamayan"]+=("n" in q and letter(d["a"],q["n"]) is None) or (q["test"]=="gsm8k" and num(d["a"]) is None)
+        d=A[q["id"]]; r.setdefault(q["test"],[]).append(grade(q,d["a"])); extra["truncated"]+=d.get("fin")=="length" and q["test"] in("gsm8k","ifeval")
+        extra["unreadable"]+=("n" in q and letter(d["a"],q["n"]) is None) or (q["test"]=="gsm8k" and num(d["a"]) is None)
     m={t:100*sum(v)/len(v) for t,v in r.items()}; se={t:100*math.sqrt(max(1e-9,(p:=sum(v)/len(v))*(1-p))/len(v)) for t,v in r.items()}
     return m,se,{t:len(v) for t,v in r.items()},extra
 def selftest():
@@ -95,11 +95,11 @@ if __name__=="__main__":
     selftest(); Q=items()
     if sys.argv[1]=="make":
         for q in Q:
-            if q["test"]=="ifeval": [ok(i,k,"Deneme metni.",q["prompt"]) for i,k in zip(q["ins"],q["kw"])]
+            if q["test"]=="ifeval": [ok(i,k,"Test text.",q["prompt"]) for i,k in zip(q["ins"],q["kw"])]
             else: assert grade(q,q["gold"] if "n" in q else "Sonuç: "+q["gold"]),q["id"]
         with open(sys.argv[2],"w") as f: [f.write(json.dumps({k:q[k] for k in("id","test","prompt","max_tokens")},ensure_ascii=False)+"\n") for q in Q]
-        print(len(Q),"istem; altın cevaplar tam puan aldı")
+        print(len(Q),"prompts; gold answers got full score")
     else:
         for f in sys.argv[2:]:
             m,se,n,x=score(f,Q); four=[m[t] for t in("arc","gsm8k","hellaswag","piqa") if t in m]
-            print(f.split("/")[-1].replace(".jsonl",""),{t:f"{m[t]:.1f}±{se[t]:.1f}" for t in m},"ORT4",round(sum(four)/len(four),1) if len(four)==4 else "-",n if min(n.values())<300 else "",x)
+            print(f.split("/")[-1].replace(".jsonl",""),{t:f"{m[t]:.1f}±{se[t]:.1f}" for t in m},"AVG4",round(sum(four)/len(four),1) if len(four)==4 else "-",n if min(n.values())<300 else "",x)
