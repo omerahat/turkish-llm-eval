@@ -2,6 +2,8 @@
 
 Small, self-contained scripts for evaluating Turkish instruction-tuned LLMs in chat mode (0-shot).
 
+I used these scripts to evaluate [omerahat-Bilge-9B-Instruct-TR](https://huggingface.co/omer-ahat/omerahat-Bilge-9B-Instruct-TR) while building it. The scores on its model card (except TurkishMMLU) come from this code.
+
 | File | Purpose |
 |---|---|
 | `bench.py` | Builds the prompts and scores the answers |
